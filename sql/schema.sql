@@ -1,13 +1,16 @@
 -- Steam market pipeline — database schema
 
 CREATE TABLE games (
-    appid         INTEGER PRIMARY KEY,
-    name          TEXT NOT NULL,
-    release_date  DATE,
-    developer     TEXT,
-    publisher     TEXT,
-    is_free       BOOLEAN NOT NULL DEFAULT FALSE,
-    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    appid           INTEGER PRIMARY KEY,
+    name            TEXT NOT NULL,
+    release_date    DATE,
+    developer       TEXT,
+    publisher       TEXT,
+    is_free         BOOLEAN NOT NULL DEFAULT FALSE,
+    first_seen_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Set to now() by the upsert in db.py. first_seen_at never moves, this does,
+    -- so a stale row is visible without diffing against ingestion_runs.
+    last_updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE genres (
@@ -53,6 +56,9 @@ CREATE TABLE price_history (
     recorded_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (appid, run_id)
 );
+-- The PK indexes (appid, run_id), which answers "history of one game" but not
+-- "every price in the last 30 days" - that one would seq-scan without this.
+CREATE INDEX ON price_history (recorded_at);
 
 CREATE TABLE review_history (
     appid            INTEGER NOT NULL REFERENCES games(appid) ON DELETE CASCADE,
@@ -65,6 +71,7 @@ CREATE TABLE review_history (
     recorded_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (appid, run_id)
 );
+CREATE INDEX ON review_history (recorded_at);
 
 CREATE TABLE tracked_apps (
     appid       INTEGER PRIMARY KEY REFERENCES games(appid) ON DELETE CASCADE,
@@ -80,15 +87,8 @@ CREATE TABLE player_count_history (
     recorded_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (appid, run_id)
 );
+CREATE INDEX ON player_count_history (recorded_at);
 
-CREATE TABLE tags (
-    tag_id  INTEGER PRIMARY KEY,
-    name    TEXT NOT NULL UNIQUE
-);
-
-CREATE TABLE game_tags (
-    appid   INTEGER NOT NULL REFERENCES games(appid) ON DELETE CASCADE,
-    tag_id  INTEGER NOT NULL REFERENCES tags(tag_id) ON DELETE CASCADE,
-    votes   INTEGER,
-    PRIMARY KEY (appid, tag_id)
-);
+-- No tags / game_tags tables: Steam user tags are not in any JSON endpoint,
+-- they only exist in the store page HTML. Add them back alongside the scraper
+-- that fills them, not before.

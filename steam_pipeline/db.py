@@ -19,19 +19,23 @@ def load_tracked_apps(conn: psycopg.Connection, limit: int | None = None) -> lis
     rows = conn.execute(query, params).fetchall()
     return [row[0] for row in rows]
 
-def upsert(conn: psycopg.Connection, game: dict) -> dict:
-    """Insert or update a game record."""
-    row = conn.execute(
+def upsert_game(conn: psycopg.Connection, game: dict) -> None:
+    """Insert or update a game's current description, as parsed from appdetails.
+
+    last_updated_at is set by Postgres, not passed in: it records when this row
+    was written, which is a fact about the database, not about the Steam payload.
+    """
+    conn.execute(
         """
         INSERT INTO games (appid, name, release_date, developer, publisher, is_free)
         VALUES (%s, %s, %s, %s, %s, %s)
         ON CONFLICT (appid) DO UPDATE SET
-            name = EXCLUDED.name,
-            release_date = EXCLUDED.release_date,
-            developer = EXCLUDED.developer,
-            publisher = EXCLUDED.publisher,
-            is_free = EXCLUDED.is_free
-        RETURNING *
+            name            = EXCLUDED.name,
+            release_date    = EXCLUDED.release_date,
+            developer       = EXCLUDED.developer,
+            publisher       = EXCLUDED.publisher,
+            is_free         = EXCLUDED.is_free,
+            last_updated_at = now()
         """,
         (
             game["appid"],
@@ -41,8 +45,7 @@ def upsert(conn: psycopg.Connection, game: dict) -> dict:
             ", ".join(game["publishers"]) or None,
             game["is_free"],
         ),
-    ).fetchone()
-    return row
+    )
 
 def seed_game(conn: psycopg.Connection, appid: int, name: str) -> None:
     """Insert a placeholder game record for a tracked app."""
@@ -56,15 +59,17 @@ def seed_game(conn: psycopg.Connection, appid: int, name: str) -> None:
     )
 
 def add_tracked_app(conn: psycopg.Connection, appid: int, source: str) -> None:
-    """Insert a new tracked app. Updates source on conflict; never touches is_active."""
+    """Insert a new tracked app. Updates source on conflict; never touches is_active.
 
+    Leaving is_active alone means re-running seed.py cannot silently
+    resurrect an app someone deliberately deactivated.
+    """
     conn.execute(
         """
         INSERT INTO tracked_apps (appid, source)
         VALUES (%s, %s)
         ON CONFLICT (appid) DO UPDATE SET
-        source = EXCLUDED.source
-
+            source = EXCLUDED.source
         """,
         (appid, source),
     )

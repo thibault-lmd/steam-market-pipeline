@@ -29,7 +29,14 @@ def extract_json(appid: int) -> dict | None:
     return entry["data"]
 
 def fetch_prices(appids: list[int]) -> dict[int, dict | None]:
-    """Fetch price_overview for a batch of appids from the Steam API."""
+    """Fetch price_overview for a batch of appids from the Steam API.
+
+    Always returns one key per requested appid, None where there is no price
+    (free game, unknown appid, or an appid Steam silently dropped from the batch).
+
+    ponytail: no chunking here - appdetails truncates long appid lists, so the
+    caller must keep batches small. Chunk in run.py if the list grows.
+    """
     url = f"{STEAM_STORE_BASE}/api/appdetails"
     params = {
         "appids": ",".join(str(appid) for appid in appids),
@@ -42,8 +49,11 @@ def fetch_prices(appids: list[int]) -> dict[int, dict | None]:
 
     prices = {}
     for appid in appids:
-        entry = rjson[str(appid)]
-        if not entry["success"] or not entry["data"]:
+        # .get, not [...]: Steam omits unknown appids from a batch response
+        # entirely, and one bad appid must not kill the whole batch.
+        entry = rjson.get(str(appid))
+        # `data` is [] for a free game with filters=price_overview, not a dict.
+        if not entry or not entry.get("success") or not entry.get("data"):
             prices[appid] = None
         else:
             prices[appid] = entry["data"].get("price_overview")
@@ -82,10 +92,28 @@ def fetch_player_count(appid: int) -> int | None:
     return response["player_count"]
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10), retry=retry_if_exception(_is_retryable))
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=4, max=10),
+    retry=retry_if_exception(_is_retryable),
+    # Without this, tenacity raises RetryError once the attempts run out and the
+    # original HTTPStatusError is swallowed - so callers lose the status code
+    # they need, both to special-case a 404 and to log it in ingestion_errors.
+    reraise=True,
+)
 def _get(url: str, params: dict) -> dict:
     time.sleep(REQUEST_DELAY)
     response = httpx.get(url, params=params)
     response.raise_for_status()
-    return response.json()
+
+    payload = response.json()
+    if not isinstance(payload, dict):
+        # The store answers 200 with a body of `null` when it is rate-limiting,
+        # which raise_for_status cannot see. Raising RequestError reuses the
+        # existing retry classification instead of widening _is_retryable.
+        raise httpx.RequestError(
+            f"expected a JSON object from {url}, got {type(payload).__name__}",
+            request=response.request,
+        )
+    return payload
 

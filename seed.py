@@ -3,8 +3,8 @@
 Inserts into `games` before `tracked_apps`, because tracked_apps.appid
 references games(appid). Safe to re-run: games uses DO NOTHING so a
 re-seed never overwrites a name already refreshed from the API with this
-placeholder, and tracked_apps uses DO NOTHING because there is nothing
-here worth updating on a repeat run.
+placeholder, and tracked_apps uses DO UPDATE on `source` only, so a
+re-seed cannot resurrect an app that was deliberately deactivated.
 """
 
 from steam_pipeline.db import add_tracked_app, connect, seed_game
