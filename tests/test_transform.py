@@ -6,11 +6,12 @@ which is the whole point of keeping it a pure module.
 
 import json
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from steam_pipeline.transform import parse_game, parse_release_date
+from steam_pipeline.transform import parse_game, parse_price, parse_release_date
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -102,3 +103,36 @@ def test_parse_game_survives_missing_fields(payload):
     assert game["release_date"] is None
     assert game["developers"] == []
     assert game["is_free"] is False
+
+
+# --- parse_price ---------------------------------------------------------
+
+def test_parse_price_paid_game():
+    assert parse_price(appdetails(292030)) == {
+        "appid": 292030,
+        "initial_price": Decimal("29.99"),
+        "final_price": Decimal("29.99"),
+        "discount_percent": 0,
+        "currency": "EUR",
+    }
+
+
+def test_parse_price_with_discount():
+    price = parse_price({
+        "steam_appid": 1,
+        "price_overview": {"currency": "EUR", "initial": 3999, "final": 999, "discount_percent": 75},
+    })
+
+    assert price["initial_price"] == Decimal("39.99")
+    assert price["final_price"] == Decimal("9.99")
+    assert price["discount_percent"] == 75
+
+
+def test_parse_price_free_game():
+    assert parse_price(appdetails(730)) == {
+        "appid": 730,
+        "initial_price": None,
+        "final_price": None,
+        "discount_percent": None,
+        "currency": None,
+    }

@@ -1,6 +1,7 @@
 """Parser for the JSON file given by the Steam API, and gives readable lines for the database."""
 
 from datetime import date
+from decimal import Decimal
 
 MONTHS = {
     "jan": 1, "january": 1,
@@ -18,15 +19,8 @@ MONTHS = {
 }
 
 def parse_release_date(date_str: str | None, coming_soon: bool = False) -> date | None:
-    """Parse the release date string from the Steam API into a date object.
+    """Parse the release date string from the Steam API into a date object."""
 
-    Returns None for anything unparseable rather than raising: Steam also sends
-    "To be announced", "Q1 2026" and empty strings through this same field, and
-    one odd game must not abort a whole run.
-
-    The word order follows the store region - "18 May, 2015" with cc=fr,
-    "May 18, 2015" with cc=us - so the month is found by name, not by position.
-    """
     if coming_soon or not date_str:
         return None
 
@@ -49,8 +43,7 @@ def parse_release_date(date_str: str | None, coming_soon: bool = False) -> date 
 
 def parse_game(appdetails: dict) -> dict:
     """Parse the game details from the Steam API into a dictionary for the database."""
-    # `or {}`, not a get() default: Steam sends release_date: null, and a
-    # default only covers the key being absent.
+    # Steam can send release_date: null.
     rel = appdetails.get("release_date") or {}
 
     game = {}
@@ -60,6 +53,27 @@ def parse_game(appdetails: dict) -> dict:
     game["developers"] = appdetails.get("developers") or []
     game["publishers"] = appdetails.get("publishers") or []
     game["is_free"] = appdetails.get("is_free", False)
-    # No first_seen_at / last_updated_at: both are clock values, and Postgres
-    # owns the clock (DEFAULT now() / SET last_updated_at = now() in db.py).
+
     return game
+
+def parse_price(appdetails: dict) -> dict:
+    """Parse the price details from the Steam API into a dictionary for the database."""
+    price = {
+        "appid": appdetails.get("steam_appid"),
+        "initial_price": None,
+        "final_price": None,
+        "discount_percent": None,
+        "currency": None,
+    }
+
+    # Free or unavailable games have no price_overview.
+    overview = appdetails.get("price_overview")
+    if not overview:
+        return price
+
+    # Steam sends prices in cents.
+    price["initial_price"] = Decimal(overview["initial"]) / 100
+    price["final_price"] = Decimal(overview["final"]) / 100
+    price["discount_percent"] = overview["discount_percent"]
+    price["currency"] = overview["currency"]
+    return price
