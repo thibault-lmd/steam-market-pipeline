@@ -1,6 +1,4 @@
-# pytest config only - the project is run as scripts + a package, not installed.
-# pythonpath = ["."] is what lets `from steam_pipeline...` resolve inside tests/
-# without an __init__.py there or a PYTHONPATH set by hand.
+# pytest config
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

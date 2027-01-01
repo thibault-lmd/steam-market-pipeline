@@ -1,4 +1,4 @@
-"""Database access. Every SQL statement in the project lives here."""
+"""All the SQL queries of the project."""
 
 import psycopg
 
@@ -6,11 +6,7 @@ from .config import DATABASE_URL
 
 
 def load_tracked_apps(conn: psycopg.Connection, limit: int | None = None) -> list[int]:
-    """Return active appids, ordered so every run processes them in the same order.
-
-    Without ORDER BY, Postgres is free to return rows in a different order
-    each time, which turns "the 47th game crashes" into an unreproducible bug.
-    """
+    """Return the active appids, always in the same order."""
     query = "SELECT appid FROM tracked_apps WHERE is_active ORDER BY appid"
     params: tuple = ()
     if limit is not None:
@@ -20,11 +16,7 @@ def load_tracked_apps(conn: psycopg.Connection, limit: int | None = None) -> lis
     return [row[0] for row in rows]
 
 def upsert_game(conn: psycopg.Connection, game: dict) -> None:
-    """Insert or update a game's current description, as parsed from appdetails.
-
-    last_updated_at is set by Postgres, not passed in: it records when this row
-    was written, which is a fact about the database, not about the Steam payload.
-    """
+    """Insert a game, or update it if it already exists."""
     conn.execute(
         """
         INSERT INTO games (appid, name, release_date, developer, publisher, is_free)
@@ -47,8 +39,33 @@ def upsert_game(conn: psycopg.Connection, game: dict) -> None:
         ),
     )
 
+def upsert_price(conn: psycopg.Connection, run_id: int, price: dict, is_free: bool) -> None:
+    """Save a game's price for one run."""
+    conn.execute(
+        """
+        INSERT INTO price_history (appid, run_id, is_free, initial_price, final_price, discount_percent, currency)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (appid, run_id) DO UPDATE SET
+            is_free          = EXCLUDED.is_free,
+            initial_price    = EXCLUDED.initial_price,
+            final_price      = EXCLUDED.final_price,
+            discount_percent = EXCLUDED.discount_percent,
+            currency         = EXCLUDED.currency,
+            recorded_at      = now()
+        """,
+        (
+            price["appid"],
+            run_id,
+            is_free,
+            price["initial_price"],
+            price["final_price"],
+            price["discount_percent"],
+            price["currency"],
+        ),
+    )
+
 def seed_game(conn: psycopg.Connection, appid: int, name: str) -> None:
-    """Insert a placeholder game record for a tracked app."""
+    """Insert a game with a placeholder name."""
     conn.execute(
         """
         INSERT INTO games (appid, name)
@@ -59,11 +76,7 @@ def seed_game(conn: psycopg.Connection, appid: int, name: str) -> None:
     )
 
 def add_tracked_app(conn: psycopg.Connection, appid: int, source: str) -> None:
-    """Insert a new tracked app. Updates source on conflict; never touches is_active.
-
-    Leaving is_active alone means re-running seed.py cannot silently
-    resurrect an app someone deliberately deactivated.
-    """
+    """Track an app. Never reactivates a disabled one."""
     conn.execute(
         """
         INSERT INTO tracked_apps (appid, source)
@@ -75,15 +88,12 @@ def add_tracked_app(conn: psycopg.Connection, appid: int, source: str) -> None:
     )
 
 def connect() -> psycopg.Connection:
-    """Open a connection. Not a context manager: run.py controls its own commits."""
+    """Open a database connection."""
     return psycopg.connect(DATABASE_URL)
 
 
 def open_run(conn: psycopg.Connection) -> int:
-    """Create the run row and return its id.
-
-    Commits immediately so a later crash still leaves a trace of the attempt.
-    """
+    """Create a run and return its id."""
     row = conn.execute("INSERT INTO ingestion_runs DEFAULT VALUES RETURNING run_id").fetchone()
     conn.commit()
     return row[0]
@@ -96,11 +106,7 @@ def close_run(
     games_processed: int,
     error_message: str | None = None,
 ) -> None:
-    """Mark a run finished, 'success' or 'failed'.
-
-    After an error, call conn.rollback() first: an aborted transaction
-    refuses every further command, including this UPDATE.
-    """
+    """Mark a run as 'success' or 'failed'. After an error, rollback first."""
     conn.execute(
         """
         UPDATE ingestion_runs

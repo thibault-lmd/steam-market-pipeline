@@ -1,7 +1,4 @@
-"""Throwaway check that the database plumbing works: python check_db.py
-
-Opens a run, closes it. No network. Delete once run.py does this for real.
-"""
+"""Checks the database connection. Delete once run.py works."""
 
 from steam_pipeline.db import close_run, connect, open_run
 

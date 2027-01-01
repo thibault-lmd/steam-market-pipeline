@@ -1,10 +1,4 @@
-"""Throwaway script: records real Steam API responses as test fixtures.
-
-Run once: python fetch_fixtures.py
-Saves raw JSON, unparsed, so transform.py tests exercise the real response
-shape instead of a hand-written guess at it. Delete once fixtures exist
-and are committed - re-run only if the API shape changes.
-"""
+"""Saves real Steam responses for the tests. Run once."""
 
 import json
 import time
@@ -30,7 +24,7 @@ def main() -> None:
 
     for i, (name, url, params) in enumerate(FETCHES):
         if i > 0:
-            time.sleep(REQUEST_DELAY)  # stay under the ~200 req/5min store limit
+            time.sleep(REQUEST_DELAY)  # Steam rate limit
 
         response = httpx.get(url, params=params)
         response.raise_for_status()

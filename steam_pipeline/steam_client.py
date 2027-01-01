@@ -1,4 +1,4 @@
-"""API calls to the Steam API, and returns JSON raw data."""
+"""HTTP calls to the Steam APIs. Returns raw JSON."""
 
 import httpx
 import time 
@@ -8,7 +8,7 @@ from .config import COUNTRY_CODE, LANGUAGE, STEAM_API_BASE, STEAM_STORE_BASE, RE
 
 
 def _is_retryable(exception: Exception) -> bool:
-    """Return True if the exception is retryable."""
+    """Return True for temporary errors (network, 429, 5xx)."""
     if isinstance(exception, httpx.RequestError):
         return True
     if isinstance(exception, httpx.HTTPStatusError) and exception.response.status_code in {429, 500, 502, 503, 504}:
@@ -16,7 +16,7 @@ def _is_retryable(exception: Exception) -> bool:
     return False
 
 def extract_json(appid: int) -> dict | None:
-    """Fetch raw appdetails JSON for a single appid from the Steam API."""
+    """Fetch the details of one game, or None if not found."""
     url = f"{STEAM_STORE_BASE}/api/appdetails"
     params = {"appids": appid, "cc": COUNTRY_CODE, "l": LANGUAGE}
 
@@ -29,14 +29,7 @@ def extract_json(appid: int) -> dict | None:
     return entry["data"]
 
 def fetch_prices(appids: list[int]) -> dict[int, dict | None]:
-    """Fetch price_overview for a batch of appids from the Steam API.
-
-    Always returns one key per requested appid, None where there is no price
-    (free game, unknown appid, or an appid Steam silently dropped from the batch).
-
-    ponytail: no chunking here - appdetails truncates long appid lists, so the
-    caller must keep batches small. Chunk in run.py if the list grows.
-    """
+    """Fetch the prices of several games in one call. None if no price."""
     url = f"{STEAM_STORE_BASE}/api/appdetails"
     params = {
         "appids": ",".join(str(appid) for appid in appids),
@@ -49,10 +42,8 @@ def fetch_prices(appids: list[int]) -> dict[int, dict | None]:
 
     prices = {}
     for appid in appids:
-        # .get, not [...]: Steam omits unknown appids from a batch response
-        # entirely, and one bad appid must not kill the whole batch.
+        # Steam skips unknown appids.
         entry = rjson.get(str(appid))
-        # `data` is [] for a free game with filters=price_overview, not a dict.
         if not entry or not entry.get("success") or not entry.get("data"):
             prices[appid] = None
         else:
@@ -60,7 +51,7 @@ def fetch_prices(appids: list[int]) -> dict[int, dict | None]:
     return prices
 
 def fetch_reviews(appid: int) -> dict | None:
-    """Fetch review summary for a single appid from the Steam API."""
+    """Fetch the review summary of one game."""
     url = f"{STEAM_STORE_BASE}/appreviews/{appid}"
     params = {"json": 1, "num_per_page": 0, "language": "all"}
 
@@ -73,7 +64,7 @@ def fetch_reviews(appid: int) -> dict | None:
 
 
 def fetch_player_count(appid: int) -> int | None:
-    """Fetch current player count for a single appid from the Steam API."""
+    """Fetch the current player count of one game."""
     url = f"{STEAM_API_BASE}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/"
     params = {"appid": appid}
 
@@ -96,9 +87,7 @@ def fetch_player_count(appid: int) -> int | None:
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=4, max=10),
     retry=retry_if_exception(_is_retryable),
-    # Without this, tenacity raises RetryError once the attempts run out and the
-    # original HTTPStatusError is swallowed - so callers lose the status code
-    # they need, both to special-case a 404 and to log it in ingestion_errors.
+    # Keep the original error, with its status code.
     reraise=True,
 )
 def _get(url: str, params: dict) -> dict:
@@ -108,12 +97,9 @@ def _get(url: str, params: dict) -> dict:
 
     payload = response.json()
     if not isinstance(payload, dict):
-        # The store answers 200 with a body of `null` when it is rate-limiting,
-        # which raise_for_status cannot see. Raising RequestError reuses the
-        # existing retry classification instead of widening _is_retryable.
+        # Steam sometimes answers `null` when we call too often.
         raise httpx.RequestError(
             f"expected a JSON object from {url}, got {type(payload).__name__}",
             request=response.request,
         )
     return payload
-

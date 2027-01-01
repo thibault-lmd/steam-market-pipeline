@@ -8,8 +8,6 @@ CREATE TABLE games (
     publisher       TEXT,
     is_free         BOOLEAN NOT NULL DEFAULT FALSE,
     first_seen_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    -- Set to now() by the upsert in db.py. first_seen_at never moves, this does,
-    -- so a stale row is visible without diffing against ingestion_runs.
     last_updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -56,8 +54,7 @@ CREATE TABLE price_history (
     recorded_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (appid, run_id)
 );
--- The PK indexes (appid, run_id), which answers "history of one game" but not
--- "every price in the last 30 days" - that one would seq-scan without this.
+-- For queries by date.
 CREATE INDEX ON price_history (recorded_at);
 
 CREATE TABLE review_history (
@@ -88,7 +85,3 @@ CREATE TABLE player_count_history (
     PRIMARY KEY (appid, run_id)
 );
 CREATE INDEX ON player_count_history (recorded_at);
-
--- No tags / game_tags tables: Steam user tags are not in any JSON endpoint,
--- they only exist in the store page HTML. Add them back alongside the scraper
--- that fills them, not before.

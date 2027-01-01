@@ -1,4 +1,4 @@
-"""Parser for the JSON file given by the Steam API, and gives readable lines for the database."""
+"""Turns raw Steam JSON into rows for the database."""
 
 from datetime import date
 from decimal import Decimal
@@ -19,7 +19,7 @@ MONTHS = {
 }
 
 def parse_release_date(date_str: str | None, coming_soon: bool = False) -> date | None:
-    """Parse the release date string from the Steam API into a date object."""
+    """Parse a Steam release date, or None if unreadable."""
 
     if coming_soon or not date_str:
         return None
@@ -38,11 +38,11 @@ def parse_release_date(date_str: str | None, coming_soon: bool = False) -> date 
     try:
         return date(int(words[2]), month, int(day))
     except ValueError:
-        # Non-numeric day/year, or an impossible date like 31 February.
+        # Impossible date, like 31 February.
         return None
 
 def parse_game(appdetails: dict) -> dict:
-    """Parse the game details from the Steam API into a dictionary for the database."""
+    """Extract the game fields from appdetails."""
     # Steam can send release_date: null.
     rel = appdetails.get("release_date") or {}
 
@@ -57,7 +57,7 @@ def parse_game(appdetails: dict) -> dict:
     return game
 
 def parse_price(appdetails: dict) -> dict:
-    """Parse the price details from the Steam API into a dictionary for the database."""
+    """Extract the price fields from appdetails."""
     price = {
         "appid": appdetails.get("steam_appid"),
         "initial_price": None,

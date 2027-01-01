@@ -11,9 +11,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./sql:/docker-entrypoint-initdb.d
-    # `up -d` returns as soon as the container starts, which is before Postgres
-    # accepts connections. Without this, `python seed.py` run straight after
-    # fails with "connection refused" on a cold start.
+    # Tells when Postgres is ready.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U steam -d steam_market"]
       interval: 3s
