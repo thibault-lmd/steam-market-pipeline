@@ -98,13 +98,14 @@ footer { padding-block: 40px; font-size: 14px; color: var(--ink-2); }
         <option value="discount">Biggest discount</option>
         <option value="cheap">Lowest price</option>
         <option value="expensive">Highest price</option>
+        <option value="players" id="sort-players">Most played</option>
         <option value="name">Name</option>
       </select>
       <label><input type="checkbox" id="sale"> On sale only</label>
       <span class="muted" id="count" role="status"></span>
     </div>
     <table>
-      <thead><tr><th>Game</th><th class="num">Discount</th><th class="num wide">Regular price</th><th class="num">Price</th><th class="num wide">Lowest recorded</th></tr></thead>
+      <thead><tr><th>Game</th><th class="num wide">Players online</th><th class="num">Discount</th><th class="num wide">Regular price</th><th class="num">Price</th><th class="num wide">Lowest recorded</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <button id="more">Show more games</button>
@@ -117,6 +118,7 @@ footer { padding-block: 40px; font-size: 14px; color: var(--ink-2); }
     <button id="close">Close</button>
   </div>
   <p id="detail-now"></p>
+  <p class="muted" id="detail-players"></p>
   <div id="chart"></div>
   <div class="scroll"><table class="points">
     <thead><tr><th>Since</th><th class="num">Discount</th><th class="num">Price</th></tr></thead>
@@ -138,6 +140,7 @@ const $ = id => document.getElementById(id);
 let data, shown = PAGE;
 
 const money = v => new Intl.NumberFormat("en-IE", { style: "currency", currency: data.currency }).format(v);
+const count = n => n == null ? "–" : n.toLocaleString("en-GB");
 const date = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // Game names come from Steam: always use textContent, never innerHTML.
@@ -187,6 +190,7 @@ const SORTS = {
   discount: (a, b) => b.discount - a.discount || a.price - b.price,
   cheap: (a, b) => a.price - b.price,
   expensive: (a, b) => b.price - a.price,
+  players: (a, b) => (b.players ?? -1) - (a.players ?? -1),
   name: (a, b) => a.name.localeCompare(b.name),
 };
 
@@ -203,6 +207,7 @@ function showRows() {
     image.onerror = () => image.style.visibility = "hidden";
     const row = el("tr", {},
       el("td", {}, el("div", { className: "game" }, image, el("button", { textContent: g.name }))),
+      el("td", { className: "num wide", textContent: count(g.players) }),
       el("td", { className: "num" }, off(g.discount)),
       el("td", { className: "num wide", textContent: money(g.regular) }),
       el("td", { className: "num", textContent: money(g.price) }),
@@ -278,6 +283,7 @@ function showDetail() {
   $("detail-now").replaceChildren(
     el("strong", { textContent: money(g.price) }), " ", off(g.discount),
     el("span", { className: "muted", textContent: `  Regular price ${money(g.regular)}, lowest recorded ${money(g.lowest)}` }));
+  $("detail-players").textContent = g.players == null ? "" : `${count(g.players)} players online at the last update`;
   $("points").replaceChildren(...g.prices.toReversed().map(p => el("tr", {},
     el("td", { textContent: date(p[0]) }), el("td", { className: "num" }, off(p[3])), el("td", { className: "num", textContent: money(p[1]) }))));
   $("store").href = `https://store.steampowered.com/app/${g.appid}/`;
@@ -300,6 +306,7 @@ async function main() {
   }
   $("subtitle").textContent = `Daily prices of popular Steam games. Last update: ${date(data.last_day)}.`;
   $("content").hidden = false;
+  $("sort-players").hidden = !data.games.some(g => g.players != null);
   showStats();
   showChanges();
   showRows();

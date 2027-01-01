@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from steam_pipeline.db import connect, load_daily_prices
+from steam_pipeline.db import connect, load_daily_prices, load_player_counts
 
 OUT_PATH = Path(__file__).parent / "docs" / "data.json"
 
@@ -24,15 +24,20 @@ def build_games(rows: list[tuple]) -> list[dict]:
 def main() -> None:
     with connect() as conn:
         rows = load_daily_prices(conn)
+        players = load_player_counts(conn)
     if not rows:
         raise SystemExit("no price to export")
+
+    games = build_games(rows)
+    for game in games:
+        game["players"] = players.get(game["appid"])
 
     days = [row[2].isoformat() for row in rows]
     data = {
         "first_day": min(days),
         "last_day": max(days),
         "currency": rows[0][6],
-        "games": build_games(rows),
+        "games": games,
     }
     OUT_PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(data['games'])} games exported to {OUT_PATH}")

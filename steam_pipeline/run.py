@@ -3,8 +3,17 @@
 import httpx
 import psycopg
 
-from .db import close_run, connect, load_tracked_apps, log_error, open_run, upsert_game, upsert_price
-from .steam_client import extract_json
+from .db import (
+    close_run,
+    connect,
+    load_tracked_apps,
+    log_error,
+    open_run,
+    upsert_game,
+    upsert_player_count,
+    upsert_price,
+)
+from .steam_client import extract_json, fetch_player_count
 from .transform import parse_game, parse_price
 
 
@@ -19,6 +28,22 @@ def ingest_game(conn: psycopg.Connection, run_id: int, appid: int) -> None:
 
     upsert_game(conn, game)
     upsert_price(conn, run_id, price, game["is_free"])
+
+
+def ingest_players(conn: psycopg.Connection, run_id: int, appid: int) -> None:
+    """Fetch and save the player count of one game."""
+    player_count = fetch_player_count(appid)
+    if player_count is not None:
+        upsert_player_count(conn, run_id, appid, player_count)
+
+
+def save_error(conn: psycopg.Connection, run_id: int, appid: int, endpoint: str, e: Exception) -> None:
+    """Cancel the current game and log its error."""
+    conn.rollback()
+    status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
+    log_error(conn, run_id, appid, endpoint, status, repr(e))
+    conn.commit()
+    print(f"{appid}: {endpoint} error - {e!r}")
 
 
 def main() -> None:
@@ -38,11 +63,15 @@ def main() -> None:
                     print(f"{appid}: ok")
                 except Exception as e:
                     # One bad game must not stop the run.
-                    conn.rollback()
-                    status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
-                    log_error(conn, run_id, appid, "appdetails", status, repr(e))
+                    save_error(conn, run_id, appid, "appdetails", e)
+                    continue
+
+                # Separate step: the price is kept if this fails.
+                try:
+                    ingest_players(conn, run_id, appid)
                     conn.commit()
-                    print(f"{appid}: error - {e!r}")
+                except Exception as e:
+                    save_error(conn, run_id, appid, "players", e)
 
             if processed == 0:
                 raise RuntimeError("no game processed")

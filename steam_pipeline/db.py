@@ -87,6 +87,30 @@ def add_tracked_app(conn: psycopg.Connection, appid: int, source: str) -> None:
         (appid, source),
     )
 
+def upsert_player_count(conn: psycopg.Connection, run_id: int, appid: int, player_count: int) -> None:
+    """Save a game's player count for one run."""
+    conn.execute(
+        """
+        INSERT INTO player_count_history (appid, run_id, player_count)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (appid, run_id) DO UPDATE SET
+            player_count = EXCLUDED.player_count,
+            recorded_at  = now()
+        """,
+        (appid, run_id, player_count),
+    )
+
+def load_player_counts(conn: psycopg.Connection) -> dict[int, int]:
+    """Return the last known player count of each game."""
+    rows = conn.execute(
+        """
+        SELECT DISTINCT ON (appid) appid, player_count
+          FROM player_count_history
+         ORDER BY appid, recorded_at DESC
+        """
+    ).fetchall()
+    return dict(rows)
+
 def load_daily_prices(conn: psycopg.Connection) -> list[tuple]:
     """Return the last known price of each paid game for each day."""
     return conn.execute(

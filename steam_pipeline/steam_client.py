@@ -4,7 +4,7 @@ import httpx
 import time 
 
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception 
-from .config import COUNTRY_CODE, LANGUAGE, STEAM_API_BASE, STEAM_STORE_BASE, STEAMSPY_BASE, REQUEST_DELAY
+from .config import API_DELAY, COUNTRY_CODE, LANGUAGE, STEAM_API_BASE, STEAM_STORE_BASE, STEAMSPY_BASE, REQUEST_DELAY
 
 
 def _is_retryable(exception: Exception) -> bool:
@@ -69,7 +69,7 @@ def fetch_player_count(appid: int) -> int | None:
     params = {"appid": appid}
 
     try:
-        rjson = _get(url, params)
+        rjson = _get(url, params, API_DELAY)
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
             return None
@@ -96,8 +96,8 @@ def fetch_top_games() -> list[dict]:
     # Keep the original error, with its status code.
     reraise=True,
 )
-def _get(url: str, params: dict) -> dict:
-    time.sleep(REQUEST_DELAY)
+def _get(url: str, params: dict, delay: float = REQUEST_DELAY) -> dict:
+    time.sleep(delay)
     response = httpx.get(url, params=params)
     response.raise_for_status()
 

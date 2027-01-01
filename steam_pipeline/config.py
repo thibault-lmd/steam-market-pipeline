@@ -27,4 +27,5 @@ STEAMSPY_BASE = "https://steamspy.com"
 COUNTRY_CODE = os.getenv("STEAM_CC", "fr")                  # price region
 LANGUAGE = os.getenv("STEAM_LANG", "english")               # text language
 REQUEST_DELAY = float(os.getenv("REQUEST_DELAY", "1.5"))    # seconds between calls
+API_DELAY = 0.2                                             # shorter: the Web API allows more calls
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "50"))             # games between commits
