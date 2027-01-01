@@ -2,6 +2,7 @@ services:
   db:
     image: postgres:16
     container_name: steam_db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: steam
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

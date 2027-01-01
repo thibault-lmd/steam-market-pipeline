@@ -87,6 +87,23 @@ def add_tracked_app(conn: psycopg.Connection, appid: int, source: str) -> None:
         (appid, source),
     )
 
+def log_error(
+    conn: psycopg.Connection,
+    run_id: int,
+    appid: int,
+    endpoint: str,
+    http_status: int | None,
+    message: str,
+) -> None:
+    """Save an error that happened on one game."""
+    conn.execute(
+        """
+        INSERT INTO ingestion_errors (run_id, appid, endpoint, http_status, message)
+        VALUES (%s, %s, %s, %s, %s)
+        """,
+        (run_id, appid, endpoint, http_status, message),
+    )
+
 def connect() -> psycopg.Connection:
     """Open a database connection."""
     return psycopg.connect(DATABASE_URL)

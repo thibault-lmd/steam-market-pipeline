@@ -62,7 +62,7 @@ docker compose up -d
 | `steam_pipeline/db.py` | Every SQL statement in the project. Connection handling, run bookkeeping (`open_run`/`close_run`), reading tracked apps, upserting history rows |
 | `steam_pipeline/steam_client.py` | HTTP calls to the Steam Store and Steam Web API (`appdetails`, `appreviews`, `GetNumberOfCurrentPlayers`). Returns raw JSON, no parsing |
 | `steam_pipeline/transform.py` | Pure parsing: turns raw Steam JSON into rows ready for `db.py`. No I/O, so it is testable without network or database |
-| `steam_pipeline/run.py` | **Not written yet.** Will orchestrate one ingestion run: opens a run, calls the client, transforms, loads, closes the run. Entry point via `python -m steam_pipeline.run` |
+| `steam_pipeline/run.py` | Orchestrates one ingestion run (details and prices for now): opens a run, calls the client, transforms, loads, closes the run. Entry point via `python -m steam_pipeline.run` |
 | `seed.py` | One-off script to populate `games` and `tracked_apps` with the initial list of tracked appids |
 | `tests/test_transform.py` | Unit tests for `transform.py`, using recorded fixtures instead of live API calls |
 | `pyproject.toml` | pytest config only (`pythonpath`), so `pytest` resolves `steam_pipeline` from the repo root |
