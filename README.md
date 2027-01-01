@@ -34,7 +34,8 @@ To stop the database without losing data: `docker compose stop`.
 
 ## Website
 
-The site in `docs/` is published with GitHub Pages. To update it after a run:
+The site in `docs/` is published with GitHub Pages. `daily.py` updates it
+every day. To update it by hand:
 
 ```powershell
 python export_site.py
@@ -80,6 +81,7 @@ docker compose up -d
 | `seed.py` | One-off script to populate `games` and `tracked_apps` with the initial list of tracked appids |
 | `seed_top.py` | Tracks the most owned paid games from SteamSpy, up to 500 |
 | `export_site.py` | Exports the prices from PostgreSQL to `docs/data.json` |
+| `daily.py` | Daily job: runs the pipeline, exports the data, pushes `data.json`. Launched by Windows Task Scheduler |
 | `docs/` | Static website (GitHub Pages), reads `data.json` |
 | `tests/test_transform.py` | Unit tests for `transform.py`, using recorded fixtures instead of live API calls |
 | `pyproject.toml` | pytest config only (`pythonpath`), so `pytest` resolves `steam_pipeline` from the repo root |

@@ -7,5 +7,6 @@
 *.sqlite
 data/raw/
 .vscode/
+logs/
 .claude
 CLAUDE.md
