@@ -19,6 +19,7 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 
 STEAM_STORE_BASE = "https://store.steampowered.com"
 STEAM_API_BASE = "https://api.steampowered.com"
+STEAMSPY_BASE = "https://steamspy.com"
 
 
 # --- Collection ---

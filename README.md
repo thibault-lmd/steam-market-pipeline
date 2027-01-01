@@ -32,13 +32,27 @@ docker compose up -d
 
 To stop the database without losing data: `docker compose stop`.
 
+## Website
+
+The site in `docs/` is published with GitHub Pages. To update it after a run:
+
+```powershell
+python export_site.py
+git add docs/data.json
+git commit -m "Update prices"
+git push
+```
+
+To preview it locally: `python -m http.server -d docs 8000`, then open
+http://localhost:8000.
+
 ## Tests
 
 ```powershell
 pytest
 ```
 
-`transform.py` is the only tested module, on purpose: it holds all the parsing
+`transform.py` is the main tested module, on purpose: it holds all the parsing
 logic and imports neither `httpx` nor `psycopg`, so its tests need no network
 and no database. They run against the JSON in `tests/fixtures/`, recorded from
 the real API by `fetch_fixtures.py`.
@@ -64,6 +78,9 @@ docker compose up -d
 | `steam_pipeline/transform.py` | Pure parsing: turns raw Steam JSON into rows ready for `db.py`. No I/O, so it is testable without network or database |
 | `steam_pipeline/run.py` | Orchestrates one ingestion run (details and prices for now): opens a run, calls the client, transforms, loads, closes the run. Entry point via `python -m steam_pipeline.run` |
 | `seed.py` | One-off script to populate `games` and `tracked_apps` with the initial list of tracked appids |
+| `seed_top.py` | Tracks the most owned paid games from SteamSpy, up to 500 |
+| `export_site.py` | Exports the prices from PostgreSQL to `docs/data.json` |
+| `docs/` | Static website (GitHub Pages), reads `data.json` |
 | `tests/test_transform.py` | Unit tests for `transform.py`, using recorded fixtures instead of live API calls |
 | `pyproject.toml` | pytest config only (`pythonpath`), so `pytest` resolves `steam_pipeline` from the repo root |
 | `.env` | Local secrets, never committed |

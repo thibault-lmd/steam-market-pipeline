@@ -87,6 +87,20 @@ def add_tracked_app(conn: psycopg.Connection, appid: int, source: str) -> None:
         (appid, source),
     )
 
+def load_daily_prices(conn: psycopg.Connection) -> list[tuple]:
+    """Return the last known price of each paid game for each day."""
+    return conn.execute(
+        """
+        SELECT DISTINCT ON (g.appid, day)
+               g.appid, g.name, (p.recorded_at AT TIME ZONE 'Europe/Paris')::date AS day,
+               p.final_price, p.initial_price, p.discount_percent, p.currency
+          FROM price_history p
+          JOIN games g USING (appid)
+         WHERE p.final_price IS NOT NULL
+         ORDER BY g.appid, day, p.recorded_at DESC
+        """
+    ).fetchall()
+
 def log_error(
     conn: psycopg.Connection,
     run_id: int,

@@ -4,7 +4,7 @@ import httpx
 import time 
 
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception 
-from .config import COUNTRY_CODE, LANGUAGE, STEAM_API_BASE, STEAM_STORE_BASE, REQUEST_DELAY
+from .config import COUNTRY_CODE, LANGUAGE, STEAM_API_BASE, STEAM_STORE_BASE, STEAMSPY_BASE, REQUEST_DELAY
 
 
 def _is_retryable(exception: Exception) -> bool:
@@ -81,6 +81,12 @@ def fetch_player_count(appid: int) -> int | None:
         return None
 
     return response["player_count"]
+
+
+def fetch_top_games() -> list[dict]:
+    """Fetch the 1000 most owned games from SteamSpy."""
+    rjson = _get(f"{STEAMSPY_BASE}/api.php", {"request": "all", "page": 0})
+    return list(rjson.values())
 
 
 @retry(

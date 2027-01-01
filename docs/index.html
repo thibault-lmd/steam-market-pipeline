@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steam Price Tracker</title>
+<meta name="description" content="Daily price history of 500 popular Steam games.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --series: #257de0; --wash: #257de01a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --series: #338ced; --wash: #338ced2e;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main, footer { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+main { padding-top: 40px; }
+h1 { margin: 0; font-size: 32px; line-height: 1.2; }
+h2 { margin: 40px 0 12px; font-size: 20px; }
+.muted { color: var(--ink-2); }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 28px 0 0; border-block: 1px solid var(--grid); }
+.stats div { padding: 16px 16px 16px 0; }
+.stats dt { color: var(--ink-2); font-size: 14px; }
+.stats dd { margin: 0; font-size: 30px; font-weight: 600; line-height: 1.3; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+input[type=search], select, button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 8px 12px; }
+input[type=search] { flex: 1 1 220px; min-width: 0; }
+button { cursor: pointer; }
+
+table { width: 100%; border-collapse: collapse; background: var(--surface); }
+th { text-align: left; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--grid); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--wash); }
+.game { display: flex; align-items: center; gap: 12px; }
+.thumb { flex: none; width: 92px; height: 43px; border-radius: 4px; background: var(--grid); object-fit: cover; }
+.game button { border: 0; padding: 0; background: none; text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+.off { background: var(--wash); border-radius: 4px; padding: 2px 6px; font-weight: 600; }
+#more { display: block; margin: 16px auto 0; }
+
+.changes { list-style: none; margin: 0; padding: 0; }
+.changes li { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.changes b { flex: 1 1 200px; font-weight: 500; }
+
+dialog { width: min(720px, calc(100vw - 24px)); border: 1px solid var(--grid); border-radius: 10px; padding: 24px; background: var(--surface); color: var(--ink); }
+dialog::backdrop { background: #0009; }
+.dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.dialog-head h2 { margin: 0; overflow-wrap: anywhere; }
+#chart { position: relative; margin: 16px 0; }
+#chart svg { display: block; width: 100%; height: auto; }
+#chart text { fill: var(--ink-2); font-size: 13px; }
+#tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
+#tip b { display: block; }
+.points { font-size: 14px; }
+.scroll { max-height: 180px; overflow: auto; }
+
+footer { padding-block: 40px; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 640px) {
+  main { padding-top: 24px; }
+  h1 { font-size: 26px; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats dd { font-size: 24px; }
+  .wide { display: none; }
+  .thumb { width: 60px; height: 28px; }
+  th, td { padding: 8px 6px; }
+  dialog { padding: 16px; }
+  #chart text { font-size: 20px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Steam Price Tracker</h1>
+  <p class="muted" id="subtitle">Loading prices…</p>
+
+  <div id="content" hidden>
+    <dl class="stats" id="stats"></dl>
+
+    <h2>Latest price changes</h2>
+    <div id="changes"></div>
+
+    <h2>All games</h2>
+    <div class="filters">
+      <input type="search" id="search" placeholder="Search a game" aria-label="Search a game">
+      <select id="sort" aria-label="Sort games">
+        <option value="discount">Biggest discount</option>
+        <option value="cheap">Lowest price</option>
+        <option value="expensive">Highest price</option>
+        <option value="name">Name</option>
+      </select>
+      <label><input type="checkbox" id="sale"> On sale only</label>
+      <span class="muted" id="count" role="status"></span>
+    </div>
+    <table>
+      <thead><tr><th>Game</th><th class="num">Discount</th><th class="num wide">Regular price</th><th class="num">Price</th><th class="num wide">Lowest recorded</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <button id="more">Show more games</button>
+  </div>
+</main>
+
+<dialog id="detail" aria-labelledby="detail-name">
+  <div class="dialog-head">
+    <h2 id="detail-name"></h2>
+    <button id="close">Close</button>
+  </div>
+  <p id="detail-now"></p>
+  <div id="chart"></div>
+  <div class="scroll"><table class="points">
+    <thead><tr><th>Since</th><th class="num">Discount</th><th class="num">Price</th></tr></thead>
+    <tbody id="points"></tbody>
+  </table></div>
+  <p><a id="store" target="_blank" rel="noopener">View on Steam</a></p>
+</dialog>
+
+<footer>
+  Prices for the French store, collected once a day with Python and PostgreSQL.
+  <a href="https://github.com/thibault-lmd/steam-market-pipeline">Source code</a>.
+  Not affiliated with Valve. Game list from SteamSpy.
+</footer>
+
+<script>
+const PAGE = 50;
+const DAY = 86400000;
+const $ = id => document.getElementById(id);
+let data, shown = PAGE;
+
+const money = v => new Intl.NumberFormat("en-IE", { style: "currency", currency: data.currency }).format(v);
+const date = d => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// Game names come from Steam: always use textContent, never innerHTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attrs, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  if (text) node.textContent = text;
+  return node;
+}
+const off = percent => percent ? el("span", { className: "off", textContent: `-${percent}%` }) : "";
+
+function showStats() {
+  const sales = data.games.filter(g => g.discount);
+  const average = sales.length ? Math.round(sales.reduce((sum, g) => sum + g.discount, 0) / sales.length) : 0;
+  const today = data.games.filter(g => g.prices.length > 1 && g.prices.at(-1)[0] === data.last_day);
+  const stats = [
+    ["Games tracked", data.games.length],
+    ["On sale now", sales.length],
+    ["Average discount on sales", `${average}%`],
+    ["Price changes on the last day", today.length],
+  ];
+  $("stats").replaceChildren(...stats.map(([label, value]) =>
+    el("div", {}, el("dt", { textContent: label }), el("dd", { textContent: value }))));
+}
+
+function showChanges() {
+  const changes = data.games.flatMap(g => g.prices.slice(1).map((p, i) => ({ g, day: p[0], from: g.prices[i][1], to: p[1] })))
+    .filter(c => c.from !== c.to)
+    .sort((a, b) => b.day.localeCompare(a.day) || (a.to / a.from) - (b.to / b.from))
+    .slice(0, 10);
+  if (!changes.length) {
+    $("changes").replaceChildren(el("p", { className: "muted", textContent: `No price change recorded since tracking started on ${date(data.first_day)}.` }));
+    return;
+  }
+  $("changes").replaceChildren(el("ul", { className: "changes" }, ...changes.map(c => el("li", {},
+    el("b", { textContent: c.g.name }),
+    el("span", { textContent: `${c.to < c.from ? "▼ Down" : "▲ Up"} from ${money(c.from)} to ${money(c.to)}` }),
+    el("span", { className: "muted", textContent: date(c.day) })))));
+}
+
+const SORTS = {
+  discount: (a, b) => b.discount - a.discount || a.price - b.price,
+  cheap: (a, b) => a.price - b.price,
+  expensive: (a, b) => b.price - a.price,
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+
+function showRows() {
+  const query = $("search").value.trim().toLowerCase();
+  const games = data.games
+    .filter(g => g.name.toLowerCase().includes(query) && (!$("sale").checked || g.discount))
+    .sort(SORTS[$("sort").value]);
+
+  $("count").textContent = `${games.length} ${games.length === 1 ? "game" : "games"}`;
+  $("more").hidden = games.length <= shown;
+  $("rows").replaceChildren(...games.slice(0, shown).map(g => {
+    const image = el("img", { className: "thumb", alt: "", loading: "lazy", src: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.appid}/header.jpg` });
+    image.onerror = () => image.style.visibility = "hidden";
+    const row = el("tr", {},
+      el("td", {}, el("div", { className: "game" }, image, el("button", { textContent: g.name }))),
+      el("td", { className: "num" }, off(g.discount)),
+      el("td", { className: "num wide", textContent: money(g.regular) }),
+      el("td", { className: "num", textContent: money(g.price) }),
+      el("td", { className: "num wide", textContent: money(g.lowest) }));
+    row.onclick = () => location.hash = g.appid;
+    return row;
+  }));
+}
+
+function niceMax(value) {
+  const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => s * 4 >= value) || Math.ceil(value / 400) * 100;
+  return step * 4;
+}
+
+function drawChart(g) {
+  const W = 660, H = 260, L = 56, R = 16, T = 16, B = 32;
+  const start = Date.parse(g.prices[0][0]), end = Date.parse(g.last_seen);
+  const box = $("chart");
+  if (start === end) {
+    box.replaceChildren(el("p", { className: "muted", textContent: "Only one day recorded so far. The chart appears after the next daily update." }));
+    return;
+  }
+  const max = niceMax(Math.max(...g.prices.map(p => p[1])));
+  const x = t => L + (t - start) / (end - start) * (W - L - R);
+  const y = v => T + (1 - v / max) * (H - T - B);
+
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Price history of ${g.name}` });
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4;
+    root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: i ? "var(--grid)" : "var(--axis)" }));
+    root.append(svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, money(v).replace(".00", "")));
+  }
+  root.append(svg("text", { x: L, y: H - 8 }, date(start)));
+  root.append(svg("text", { x: W - R, y: H - 8, "text-anchor": "end" }, date(end)));
+
+  // Steps, because a price stays the same until it changes.
+  let path = "";
+  g.prices.forEach((p, i) => path += i ? `H${x(Date.parse(p[0]))}V${y(p[1])}` : `M${x(start)},${y(p[1])}`);
+  path += `H${x(end)}`;
+  root.append(svg("path", { d: path, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round" }));
+  const line = svg("line", { y1: T, y2: H - B, stroke: "var(--axis)" });
+  const dot = svg("circle", { r: 5, fill: "var(--series)", stroke: "var(--surface)", "stroke-width": 2 });
+  root.append(line, dot);
+  const tip = el("div", { id: "tip" });
+  box.replaceChildren(root, tip);
+
+  function point(t) {
+    const p = g.prices.findLast(p => Date.parse(p[0]) <= t);
+    line.setAttribute("x1", x(t)); line.setAttribute("x2", x(t));
+    dot.setAttribute("cx", x(t)); dot.setAttribute("cy", y(p[1]));
+    tip.replaceChildren(el("b", { textContent: money(p[1]) + (p[3] ? ` (-${p[3]}%)` : "") }), date(t));
+    const left = x(t) / W * box.clientWidth;
+    tip.style.left = `${left > box.clientWidth / 2 ? left - tip.offsetWidth - 10 : left + 10}px`;
+  }
+  function rest() {
+    point(end); line.setAttribute("visibility", "hidden"); tip.hidden = true;
+  }
+  root.onpointermove = e => {
+    const r = root.getBoundingClientRect();
+    const ratio = ((e.clientX - r.left) / r.width * W - L) / (W - L - R);
+    const t = start + Math.round(Math.min(1, Math.max(0, ratio)) * (end - start) / DAY) * DAY;
+    line.setAttribute("visibility", "visible"); tip.hidden = false;
+    point(t);
+  };
+  root.onpointerleave = rest;
+  rest();
+}
+
+function showDetail() {
+  const g = data.games.find(g => String(g.appid) === location.hash.slice(1));
+  if (!g) { $("detail").close(); return; }
+  $("detail-name").textContent = g.name;
+  $("detail-now").replaceChildren(
+    el("strong", { textContent: money(g.price) }), " ", off(g.discount),
+    el("span", { className: "muted", textContent: `  Regular price ${money(g.regular)}, lowest recorded ${money(g.lowest)}` }));
+  $("points").replaceChildren(...g.prices.toReversed().map(p => el("tr", {},
+    el("td", { textContent: date(p[0]) }), el("td", { className: "num" }, off(p[3])), el("td", { className: "num", textContent: money(p[1]) }))));
+  $("store").href = `https://store.steampowered.com/app/${g.appid}/`;
+  if (!$("detail").open) $("detail").showModal();
+  drawChart(g);
+}
+
+async function main() {
+  try {
+    const response = await fetch("data.json", { cache: "no-cache" });
+    if (!response.ok) throw new Error(response.status);
+    data = await response.json();
+  } catch {
+    $("subtitle").textContent = "The prices could not be loaded. Try reloading the page.";
+    return;
+  }
+  for (const g of data.games) {
+    [, g.price, g.regular, g.discount] = g.prices.at(-1);
+    g.lowest = Math.min(...g.prices.map(p => p[1]));
+  }
+  $("subtitle").textContent = `Daily prices of popular Steam games. Last update: ${date(data.last_day)}.`;
+  $("content").hidden = false;
+  showStats();
+  showChanges();
+  showRows();
+  showDetail();
+
+  for (const id of ["search", "sort", "sale"]) $(id).addEventListener("input", () => { shown = PAGE; showRows(); });
+  $("more").onclick = () => { shown += PAGE; showRows(); };
+  $("close").onclick = () => $("detail").close();
+  $("detail").onclick = e => { if (e.target === $("detail")) $("detail").close(); };
+  $("detail").onclose = () => history.replaceState(null, "", location.pathname);
+  window.onhashchange = showDetail;
+}
+main();
+</script>
+</body>
+</html>
