@@ -32,6 +32,24 @@ def command(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     return result
 
 
+def open_docker() -> bool:
+    """Open Docker Desktop if it is closed. Return True if we opened it."""
+    if command("docker", "info", check=False).returncode == 0:
+        return False
+    # Just after a reboot, Docker may already be starting.
+    if "starting" in command("docker", "desktop", "status", check=False).stdout.lower():
+        return False
+
+    log("opening Docker")
+    command("docker", "desktop", "start", "--timeout", "300", check=False)
+    return True
+
+
+def close_docker() -> None:
+    result = command("docker", "desktop", "stop", "--timeout", "120", check=False)
+    log("Docker closed" if result.returncode == 0 else "could not close Docker")
+
+
 def start_database() -> None:
     """Start the database. Docker can take a few minutes after a reboot."""
     for _ in range(10):
@@ -65,7 +83,9 @@ def publish() -> None:
 
 def main() -> None:
     log("start")
+    opened = False
     try:
+        opened = open_docker()
         start_database()
         output = command(sys.executable, "-m", "steam_pipeline.run").stdout
         log(output.strip().splitlines()[-1])
@@ -74,6 +94,10 @@ def main() -> None:
     except Exception as e:
         log(f"ERROR {e}")
         raise SystemExit(1)
+    finally:
+        # Leave Docker as we found it.
+        if opened:
+            close_docker()
 
 
 if __name__ == "__main__":
