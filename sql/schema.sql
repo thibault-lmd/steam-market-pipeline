@@ -11,17 +11,6 @@ CREATE TABLE games (
     last_updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE genres (
-    genre_id      INTEGER PRIMARY KEY,
-    name          TEXT NOT NULL UNIQUE
-);
-
-CREATE TABLE game_genres (
-    appid         INTEGER NOT NULL REFERENCES games(appid) ON DELETE CASCADE,
-    genre_id      INTEGER NOT NULL REFERENCES genres(genre_id) ON DELETE CASCADE,
-    PRIMARY KEY (appid, genre_id)
-);
-
 CREATE TABLE ingestion_runs (
     run_id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -56,19 +45,6 @@ CREATE TABLE price_history (
 );
 -- For queries by date.
 CREATE INDEX ON price_history (recorded_at);
-
-CREATE TABLE review_history (
-    appid            INTEGER NOT NULL REFERENCES games(appid) ON DELETE CASCADE,
-    run_id           INTEGER NOT NULL REFERENCES ingestion_runs(run_id) ON DELETE CASCADE,
-    total_positive   INTEGER NOT NULL,
-    total_negative   INTEGER NOT NULL,
-    total_reviews    INTEGER GENERATED ALWAYS AS (total_positive + total_negative) STORED,
-    review_score     SMALLINT CHECK (review_score BETWEEN 0 AND 9),
-    review_score_desc TEXT,
-    recorded_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (appid, run_id)
-);
-CREATE INDEX ON review_history (recorded_at);
 
 CREATE TABLE tracked_apps (
     appid       INTEGER PRIMARY KEY REFERENCES games(appid) ON DELETE CASCADE,

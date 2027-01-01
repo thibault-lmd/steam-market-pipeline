@@ -14,7 +14,6 @@ FETCHES = [
     ("appdetails_292030", f"{STEAM_STORE_BASE}/api/appdetails", {"appids": 292030, "cc": COUNTRY_CODE, "l": LANGUAGE}),
     ("appdetails_730", f"{STEAM_STORE_BASE}/api/appdetails", {"appids": 730, "cc": COUNTRY_CODE, "l": LANGUAGE}),
     ("appdetails_invalid", f"{STEAM_STORE_BASE}/api/appdetails", {"appids": 999999999, "cc": COUNTRY_CODE, "l": LANGUAGE}),
-    ("appreviews_292030", f"{STEAM_STORE_BASE}/appreviews/292030", {"json": 1, "num_per_page": 0, "language": "all"}),
     ("players_292030", f"{STEAM_API_BASE}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/", {"appid": 292030}),
 ]
 

@@ -28,41 +28,6 @@ def extract_json(appid: int) -> dict | None:
 
     return entry["data"]
 
-def fetch_prices(appids: list[int]) -> dict[int, dict | None]:
-    """Fetch the prices of several games in one call. None if no price."""
-    url = f"{STEAM_STORE_BASE}/api/appdetails"
-    params = {
-        "appids": ",".join(str(appid) for appid in appids),
-        "cc": COUNTRY_CODE,
-        "l": LANGUAGE,
-        "filters": "price_overview",
-    }
-
-    rjson = _get(url, params)
-
-    prices = {}
-    for appid in appids:
-        # Steam skips unknown appids.
-        entry = rjson.get(str(appid))
-        if not entry or not entry.get("success") or not entry.get("data"):
-            prices[appid] = None
-        else:
-            prices[appid] = entry["data"].get("price_overview")
-    return prices
-
-def fetch_reviews(appid: int) -> dict | None:
-    """Fetch the review summary of one game."""
-    url = f"{STEAM_STORE_BASE}/appreviews/{appid}"
-    params = {"json": 1, "num_per_page": 0, "language": "all"}
-
-    rjson = _get(url, params)
-
-    if not rjson["success"]:
-        return None
-
-    return rjson["query_summary"]
-
-
 def fetch_player_count(appid: int) -> int | None:
     """Fetch the current player count of one game."""
     url = f"{STEAM_API_BASE}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/"
